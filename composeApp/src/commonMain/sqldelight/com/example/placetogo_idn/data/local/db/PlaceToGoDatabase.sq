@@ -1,0 +1,128 @@
+CREATE TABLE IF NOT EXISTS ProvinceEntity (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    imageUrl TEXT NOT NULL,
+    description TEXT NOT NULL,
+    placeCount INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS PlaceEntity (
+    id TEXT NOT NULL PRIMARY KEY,
+    provinceId TEXT NOT NULL,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL,
+    description TEXT NOT NULL,
+    address TEXT NOT NULL,
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    imageUrl TEXT NOT NULL,
+    rating REAL NOT NULL DEFAULT 0.0,
+    reviewCount INTEGER NOT NULL DEFAULT 0,
+    priceRange TEXT NOT NULL,
+    distanceKm REAL NOT NULL DEFAULT 0.0,
+    tags TEXT NOT NULL DEFAULT '',
+    FOREIGN KEY (provinceId) REFERENCES ProvinceEntity(id)
+);
+
+CREATE TABLE IF NOT EXISTS BookmarkEntity (
+    placeId TEXT NOT NULL PRIMARY KEY,
+    savedAt INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (placeId) REFERENCES PlaceEntity(id)
+);
+
+CREATE TABLE IF NOT EXISTS ReviewEntity (
+    id TEXT NOT NULL PRIMARY KEY,
+    placeId TEXT NOT NULL,
+    userName TEXT NOT NULL,
+    userAvatar TEXT NOT NULL,
+    rating REAL NOT NULL,
+    comment TEXT NOT NULL,
+    date TEXT NOT NULL,
+    FOREIGN KEY (placeId) REFERENCES PlaceEntity(id)
+);
+
+-- Province queries
+insertProvince:
+INSERT OR REPLACE INTO ProvinceEntity(id, name, imageUrl, description, placeCount)
+VALUES (?, ?, ?, ?, ?);
+
+selectAllProvinces:
+SELECT * FROM ProvinceEntity ORDER BY name ASC;
+
+selectProvinceById:
+SELECT * FROM ProvinceEntity WHERE id = ?;
+
+-- Place queries
+insertPlace:
+INSERT OR REPLACE INTO PlaceEntity(id, provinceId, name, category, description, address,
+    latitude, longitude, imageUrl, rating, reviewCount, priceRange, distanceKm, tags)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectByProvince:
+SELECT p.*, CASE WHEN b.placeId IS NOT NULL THEN 1 ELSE 0 END AS isBookmarked
+FROM PlaceEntity p
+LEFT JOIN BookmarkEntity b ON p.id = b.placeId
+WHERE p.provinceId = ?
+ORDER BY p.rating DESC;
+
+selectByCategory:
+SELECT p.*, CASE WHEN b.placeId IS NOT NULL THEN 1 ELSE 0 END AS isBookmarked
+FROM PlaceEntity p
+LEFT JOIN BookmarkEntity b ON p.id = b.placeId
+WHERE p.category = ?
+ORDER BY p.rating DESC;
+
+selectPopularPlaces:
+SELECT p.*, CASE WHEN b.placeId IS NOT NULL THEN 1 ELSE 0 END AS isBookmarked
+FROM PlaceEntity p
+LEFT JOIN BookmarkEntity b ON p.id = b.placeId
+ORDER BY p.rating DESC, p.reviewCount DESC
+LIMIT :limit;
+
+searchByName:
+SELECT p.*, CASE WHEN b.placeId IS NOT NULL THEN 1 ELSE 0 END AS isBookmarked
+FROM PlaceEntity p
+LEFT JOIN BookmarkEntity b ON p.id = b.placeId
+WHERE p.name LIKE '%' || :query || '%'
+   OR p.description LIKE '%' || :query || '%'
+   OR p.tags LIKE '%' || :query || '%'
+ORDER BY p.rating DESC;
+
+selectPlaceById:
+SELECT p.*, CASE WHEN b.placeId IS NOT NULL THEN 1 ELSE 0 END AS isBookmarked
+FROM PlaceEntity p
+LEFT JOIN BookmarkEntity b ON p.id = b.placeId
+WHERE p.id = ?;
+
+selectSimilarPlaces:
+SELECT p.*, CASE WHEN b.placeId IS NOT NULL THEN 1 ELSE 0 END AS isBookmarked
+FROM PlaceEntity p
+LEFT JOIN BookmarkEntity b ON p.id = b.placeId
+WHERE p.category = :category AND p.id != :excludeId
+ORDER BY p.rating DESC
+LIMIT 5;
+
+-- Bookmark queries
+insertBookmark:
+INSERT OR IGNORE INTO BookmarkEntity(placeId, savedAt)
+VALUES (?, ?);
+
+deleteBookmark:
+DELETE FROM BookmarkEntity WHERE placeId = ?;
+
+selectBookmarks:
+SELECT p.*, 1 AS isBookmarked
+FROM PlaceEntity p
+INNER JOIN BookmarkEntity b ON p.id = b.placeId
+ORDER BY b.savedAt DESC;
+
+isBookmarked:
+SELECT COUNT(*) FROM BookmarkEntity WHERE placeId = ?;
+
+-- Review queries
+insertReview:
+INSERT OR REPLACE INTO ReviewEntity(id, placeId, userName, userAvatar, rating, comment, date)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+selectReviewsByPlace:
+SELECT * FROM ReviewEntity WHERE placeId = ? ORDER BY date DESC;
